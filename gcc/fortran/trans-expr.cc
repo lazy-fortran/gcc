@@ -9200,7 +9200,8 @@ gfc_conv_procedure_call (gfc_se * se, gfc_symbol * sym,
 	  tmp = len;
 	  if (!VAR_P (tmp))
 	    tmp = gfc_evaluate_now (len, &se->pre);
-	  TREE_STATIC (tmp) = 1;
+	  /* The length is an automatic of the caller: a static one would be
+	     shared by all threads that run this call.  */
 	  gfc_add_modify (&se->pre, tmp,
 			  build_int_cst (TREE_TYPE (tmp), 0));
 	  tmp = gfc_build_addr_expr (NULL_TREE, tmp);
