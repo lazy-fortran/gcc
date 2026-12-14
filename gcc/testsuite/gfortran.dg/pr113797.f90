@@ -22,4 +22,4 @@ contains
   end subroutine check
 end module m
 
-! { dg-final { scan-tree-dump-not "static integer\\(kind=8\\) slen" "original" } }
+! { dg-final { scan-tree-dump-not "static integer\\(kind=\[48\]\\) slen" "original" } }
