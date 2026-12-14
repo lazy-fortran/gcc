@@ -9171,8 +9171,7 @@ gfc_conv_procedure_call (gfc_se * se, gfc_symbol * sym,
 	    ts.deferred = false;
 	  if (ts.deferred)
 	    {
-	      /* Automatic, not static: threads running this call need their
-		 own length.  Set it before the type of the result uses it.  */
+	      /* Set the length before the type of the result refers to it.  */
 	      cl.backend_decl = gfc_create_var (gfc_charlen_type_node, "slen");
 	      gfc_add_modify (&se->pre, cl.backend_decl,
 			      build_zero_cst (gfc_charlen_type_node));
