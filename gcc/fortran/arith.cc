@@ -1753,6 +1753,19 @@ typedef union
 }
 eval_f;
 
+/* Return true if E is a character array constructor whose type-spec
+   length is not a constant.  */
+
+static bool
+nonconst_typespec_ctor_p (gfc_expr *e)
+{
+  return (e && e->expr_type == EXPR_ARRAY && e->ts.type == BT_CHARACTER
+	  && e->ts.u.cl && e->ts.u.cl->length_from_typespec
+	  && e->ts.u.cl->length
+	  && e->ts.u.cl->length->expr_type != EXPR_CONSTANT);
+}
+
+
 /* High level arithmetic subroutines.  These subroutines go into
    eval_intrinsic(), which can do one of several things to its
    operands.  If the operands are incompatible with the intrinsic
@@ -1944,9 +1957,13 @@ eval_intrinsic (gfc_intrinsic_op op,
 
   /* For CONCAT operations, also resolve character array constructors to
      ensure elements are padded to the specified length before concatenation.
-     This ensures [character(16):: 'a','b'] // '|' pads to 16 chars first.  */
+     This ensures [character(16):: 'a','b'] // '|' pads to 16 chars first.
+     A type-spec length known only at run time cannot be folded.  */
   if (op == INTRINSIC_CONCAT)
     {
+      if (nonconst_typespec_ctor_p (op1) || nonconst_typespec_ctor_p (op2))
+	goto runtime;
+
       if (op1->expr_type == EXPR_ARRAY && op1->ts.type == BT_CHARACTER
 	  && op1->ts.u.cl && op1->ts.u.cl->length_from_typespec)
 	gfc_resolve_character_array_constructor (op1);

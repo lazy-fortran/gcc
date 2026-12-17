@@ -2361,7 +2361,7 @@ get_array_ctor_var_strlen (stmtblock_t *block, gfc_expr * expr, tree * len)
    so when we're not interested in the length.
    Returns TRUE if all elements are character constants.  */
 
-bool
+static bool
 get_array_ctor_strlen (stmtblock_t *block, gfc_constructor_base base, tree * len)
 {
   gfc_constructor *c;
@@ -2413,6 +2413,71 @@ get_array_ctor_strlen (stmtblock_t *block, gfc_constructor_base base, tree * len
     }
 
   return is_const;
+}
+
+
+/* Return the length of the elements of the character array constructor
+   EXPR and add the code computing it to BLOCK.  A type-spec length is
+   evaluated into a new variable, a negative value giving zero, and is kept
+   in the constructor's own charlen, which is never replaced, so that later
+   users of EXPR see the same length.  The variable is not reused across
+   calls because copies of EXPR share the charlen.  Without a type-spec, all
+   elements have the length of the first one.  If CONST_STRING is not NULL, set it to whether the elements are
+   character constants of that length.  If WHERE is not NULL and bounds
+   checking is enabled, warn at run time about a negative length.  */
+
+tree
+gfc_array_ctor_strlen (stmtblock_t *block, gfc_expr *expr,
+		       bool *const_string, locus *where)
+{
+  gfc_charlen *cl = expr->ts.u.cl;
+  tree len = NULL_TREE;
+  bool is_const;
+
+  gcc_assert (expr->expr_type == EXPR_ARRAY && expr->ts.type == BT_CHARACTER);
+
+  if (cl && cl->length_from_typespec && cl->length)
+    {
+      if (cl->length->expr_type == EXPR_CONSTANT)
+	{
+	  /* Resolution has padded or truncated the constant elements.  */
+	  gfc_conv_const_charlen (cl);
+	  is_const = get_array_ctor_strlen (block, expr->value.constructor,
+					    NULL);
+	}
+      else
+	{
+	  gfc_se se;
+	  tree zero, neg;
+
+	  gfc_init_se (&se, NULL);
+	  gfc_conv_expr_type (&se, cl->length, gfc_charlen_type_node);
+	  gfc_add_block_to_block (block, &se.pre);
+	  len = gfc_evaluate_now (se.expr, block);
+	  zero = build_zero_cst (gfc_charlen_type_node);
+	  if (where && (gfc_option.rtcheck & GFC_RTCHECK_BOUNDS))
+	    {
+	      char *msg;
+	      neg = fold_build2_loc (input_location, LT_EXPR,
+				     logical_type_node, len, zero);
+	      msg = xasprintf ("Negative character length treated as LEN = 0");
+	      gfc_trans_runtime_check (false, true, neg, block, where, msg);
+	      free (msg);
+	    }
+	  len = fold_build2_loc (input_location, MAX_EXPR,
+				 gfc_charlen_type_node, len, zero);
+	  cl->backend_decl = gfc_evaluate_now (len, block);
+	  /* The elements are not padded to a run-time length.  */
+	  is_const = false;
+	}
+      len = cl->backend_decl;
+    }
+  else
+    is_const = get_array_ctor_strlen (block, expr->value.constructor, &len);
+
+  if (const_string)
+    *const_string = is_const;
+  return len;
 }
 
 /* Check whether the array constructor C consists entirely of constant
@@ -2658,8 +2723,6 @@ trans_array_constructor (gfc_ss * ss, locus * where)
   gfc_ss_info *ss_info;
   gfc_expr *expr;
   gfc_ss *s;
-  tree neg_len;
-  char *msg;
   stmtblock_t finalblock;
   bool finalize_required;
   bool owned_sweep = false;
@@ -2693,70 +2756,27 @@ trans_array_constructor (gfc_ss * ss, locus * where)
   if (expr->ts.type == BT_CHARACTER)
     {
       bool const_string;
-      bool force_new_cl = false;
+      /* Only the type-spec charlen belongs to the constructor alone.  */
+      bool force_new_cl = !(typespec_chararray_ctor && expr->ts.u.cl->length);
 
-      /* get_array_ctor_strlen walks the elements of the constructor, if a
-	 typespec was given, we already know the string length and want the one
-	 specified there.  */
-      if (typespec_chararray_ctor && expr->ts.u.cl->length
-	  && expr->ts.u.cl->length->expr_type != EXPR_CONSTANT)
+      ss_info->string_length
+	= gfc_array_ctor_strlen (&outer_loop->pre, expr, &const_string, where);
+
+      /* Initialize "len" with string length for bounds checking.  */
+      if ((gfc_option.rtcheck & GFC_RTCHECK_BOUNDS)
+	  && !typespec_chararray_ctor
+	  && ss_info->string_length)
 	{
 	  gfc_se length_se;
 
-	  const_string = false;
 	  gfc_init_se (&length_se, NULL);
-	  gfc_conv_expr_type (&length_se, expr->ts.u.cl->length,
-			      gfc_charlen_type_node);
-	  ss_info->string_length = length_se.expr;
-
-	  /* Check if the character length is negative.  If it is, then
-	     set LEN = 0.  */
-	  neg_len = fold_build2_loc (input_location, LT_EXPR,
-				     logical_type_node, ss_info->string_length,
-				     build_zero_cst (TREE_TYPE
-						     (ss_info->string_length)));
-	  /* Print a warning if bounds checking is enabled.  */
-	  if (gfc_option.rtcheck & GFC_RTCHECK_BOUNDS)
-	    {
-	      msg = xasprintf ("Negative character length treated as LEN = 0");
-	      gfc_trans_runtime_check (false, true, neg_len, &length_se.pre,
-				       where, msg);
-	      free (msg);
-	    }
-
-	  ss_info->string_length
-	    = fold_build3_loc (input_location, COND_EXPR,
-			       gfc_charlen_type_node, neg_len,
-			       build_zero_cst
-			       (TREE_TYPE (ss_info->string_length)),
-			       ss_info->string_length);
+	  gfc_add_modify (&length_se.pre, first_len_val,
+			  fold_convert (TREE_TYPE (first_len_val),
+					ss_info->string_length));
 	  ss_info->string_length = gfc_evaluate_now (ss_info->string_length,
 						     &length_se.pre);
 	  gfc_add_block_to_block (&outer_loop->pre, &length_se.pre);
 	  gfc_add_block_to_block (&outer_loop->post, &length_se.post);
-	}
-      else
-	{
-	  const_string = get_array_ctor_strlen (&outer_loop->pre, c,
-						&ss_info->string_length);
-	  force_new_cl = true;
-
-	  /* Initialize "len" with string length for bounds checking.  */
-	  if ((gfc_option.rtcheck & GFC_RTCHECK_BOUNDS)
-	      && !typespec_chararray_ctor
-	      && ss_info->string_length)
-	    {
-	      gfc_se length_se;
-
-	      gfc_init_se (&length_se, NULL);
-	      gfc_add_modify (&length_se.pre, first_len_val,
-			      fold_convert (TREE_TYPE (first_len_val),
-					    ss_info->string_length));
-	      ss_info->string_length = gfc_evaluate_now (ss_info->string_length,
-							 &length_se.pre);
-	      gfc_add_block_to_block (&outer_loop->pre, &length_se.pre);
-	      gfc_add_block_to_block (&outer_loop->post, &length_se.post);
-	    }
 	}
 
       /* Complex character array constructors should have been taken care of
@@ -7939,6 +7959,11 @@ get_array_charlen (gfc_expr *expr, gfc_se *se)
   switch (expr->expr_type)
     {
     case EXPR_ARRAY:
+      if (expr->ts.u.cl->length_from_typespec && expr->ts.u.cl->length)
+	{
+	  gfc_array_ctor_strlen (&se->pre, expr, NULL, NULL);
+	  return;
+	}
 
       /* This is somewhat brutal. The expression for the first
 	 element of the array is evaluated and assigned to a
@@ -9150,20 +9175,7 @@ gfc_conv_array_parameter (gfc_se *se, gfc_expr *expr, bool g77,
 
   if (expr->expr_type == EXPR_ARRAY && expr->ts.type == BT_CHARACTER)
     {
-      if (expr->ts.u.cl->length_from_typespec && expr->ts.u.cl->length)
-	{
-	  /* The constructor has an explicit character type-spec length
-	     so convert it directly.  */
-	  gfc_se cse;
-	  gfc_init_se (&cse, NULL);
-	  gfc_conv_expr_type (&cse, expr->ts.u.cl->length,
-			      gfc_charlen_type_node);
-	  gfc_add_block_to_block (&se->pre, &cse.pre);
-	  tmp = cse.expr;
-	}
-      else
-	get_array_ctor_strlen (&se->pre, expr->value.constructor, &tmp);
-
+      tmp = gfc_array_ctor_strlen (&se->pre, expr, NULL, NULL);
       expr->ts.u.cl->backend_decl = tmp;
       se->string_length = tmp;
     }

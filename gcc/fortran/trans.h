@@ -732,8 +732,8 @@ void gfc_locus_from_location (locus *, location_t);
 extern GTY(()) tree gfc_static_ctors;
 void gfc_generate_constructors (void);
 
-/* Get the string length of an array constructor.  */
-bool get_array_ctor_strlen (stmtblock_t *, gfc_constructor_base, tree *);
+/* Get the string length of a character array constructor.  */
+tree gfc_array_ctor_strlen (stmtblock_t *, gfc_expr *, bool *, locus *);
 
 /* Mark a condition as likely or unlikely.  */
 tree gfc_likely (tree, enum br_predictor);
