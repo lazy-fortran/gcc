@@ -3448,9 +3448,7 @@ create_fn_spec (gfc_symbol *sym, tree fntype)
 	    || (f->sym->ts.type == BT_DERIVED
 		&& (f->sym->ts.u.derived->attr.proc_pointer_comp
 		    || f->sym->ts.u.derived->attr.pointer_comp))
-	    || (is_class
-		&& (CLASS_DATA (f->sym)->ts.u.derived->attr.proc_pointer_comp
-		    || CLASS_DATA (f->sym)->ts.u.derived->attr.pointer_comp))
+	    || is_class
 	    || (f->sym->ts.type == BT_INTEGER && f->sym->ts.is_c_interop))
 	  {
 	    spec[spec_len++] = '.';
