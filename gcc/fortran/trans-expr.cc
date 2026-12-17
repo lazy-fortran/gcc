@@ -14312,8 +14312,13 @@ gfc_trans_assignment_1 (gfc_expr * expr1, gfc_expr * expr2, bool init_flag,
       /* Enable loop reversal.  */
       for (n = 0; n < GFC_MAX_DIMENSIONS; n++)
 	loop.reverse[n] = GFC_ENABLE_REVERSE;
-      /* Resolve any data dependencies in the statement.  */
-      if (may_alias)
+      /* Resolve any data dependencies in the statement.  A deferred-length
+	 front-end temporary is new and cannot alias the rhs; a temporary
+	 for it would also have the length it had before reallocation.  */
+      if (may_alias
+	  && !(expr1->ts.type == BT_CHARACTER && expr1->ts.deferred
+	       && expr1->expr_type == EXPR_VARIABLE
+	       && expr1->symtree->n.sym->attr.fe_temp))
 	gfc_conv_resolve_dependencies (&loop, lss, rss);
       /* Setup the scalarizing loops.  */
       gfc_conv_loop_setup (&loop, &expr2->where);
@@ -14391,9 +14396,14 @@ gfc_trans_assignment_1 (gfc_expr * expr1, gfc_expr * expr2, bool init_flag,
     string_length = gfc_evaluate_now (rse.string_length, &rse.pre);
   else if (expr2->ts.type == BT_CHARACTER)
     {
+      /* A length held in a variable of its own cannot change when the
+	 lhs is reallocated, and copying it here may come before it is set.  */
       if (expr1->ts.deferred
 	  && gfc_expr_attr (expr1).allocatable
-	  && gfc_check_dependency (expr1, expr2, true))
+	  && gfc_check_dependency (expr1, expr2, true)
+	  && !(VAR_P (rse.string_length)
+	       && DECL_ARTIFICIAL (rse.string_length)
+	       && rse.string_length != expr1->ts.u.cl->backend_decl))
 	rse.string_length =
 	  gfc_evaluate_now_function_scope (rse.string_length, &rse.pre);
       string_length = rse.string_length;

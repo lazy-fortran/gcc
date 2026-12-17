@@ -13648,17 +13648,6 @@ resolve_ordinary_assign (gfc_code *code, gfc_namespace *ns)
   lhs = code->expr1;
   rhs = code->expr2;
 
-  if (lhs->ts.type == BT_CHARACTER && lhs->ts.deferred
-      && rhs->expr_type == EXPR_ARRAY
-      && gfc_iterated_own_length_ctor_p (rhs->value.constructor, false))
-    {
-      gfc_error ("Sorry, assigning an array constructor with a nested "
-		 "character array constructor of run-time type-spec length "
-		 "in an implied-do loop to a deferred-length variable at %L "
-		 "is not implemented yet", &rhs->where);
-      return false;
-    }
-
   if ((lhs->symtree->n.sym->ts.type == BT_DERIVED
        || lhs->symtree->n.sym->ts.type == BT_CLASS)
       && !lhs->symtree->n.sym->attr.proc_pointer
