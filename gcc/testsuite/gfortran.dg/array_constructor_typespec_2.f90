@@ -265,6 +265,8 @@ program array_constructor_typespec_2
     call chk (t, 0, 3, "||", 126)
   end associate
 
+  deallocate (dfr)
+
 contains
 
   function twice (s)

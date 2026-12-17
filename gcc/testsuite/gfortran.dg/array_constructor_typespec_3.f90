@@ -224,6 +224,8 @@ program array_constructor_typespec_3
   call chk ([character(len=neg) :: (repeat ("w", i), i = 1, 3)] // "]", 1, 3, "]|]|]", 125)
   call chk2 (transpose (reshape ([character(len=neg) :: (repeat ("w", i), i = 1, 3)], [1, 3])), 0, 3, "||", 126)
 
+  deallocate (dfr, v)
+
 contains
 
   function twice (s)

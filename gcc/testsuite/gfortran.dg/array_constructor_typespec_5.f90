@@ -22,4 +22,5 @@ program array_constructor_typespec_5
   z = [character(len=m) :: ([character(len=n) :: "abc"], i = 1, 3)]
   if (len (z) /= 2 .or. size (z) /= 3) stop 6
   if (any (z /= "ab")) stop 7
+  deallocate (z)
 end program array_constructor_typespec_5
