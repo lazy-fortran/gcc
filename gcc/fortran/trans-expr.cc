@@ -4915,6 +4915,7 @@ gfc_get_interface_mapping_charlen (gfc_interface_mapping * mapping,
   new_charlen = gfc_get_charlen ();
   new_charlen->next = mapping->charlens;
   new_charlen->length = gfc_copy_expr (cl->length);
+  new_charlen->length_from_typespec = cl->length_from_typespec;
 
   mapping->charlens = new_charlen;
   return new_charlen;

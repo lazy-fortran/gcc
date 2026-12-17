@@ -5139,16 +5139,23 @@ gfc_simplify_len (gfc_expr *e, gfc_expr *kind)
 	   && e->ts.u.cl
 	   && e->ts.u.cl->length_from_typespec
 	   && e->ts.u.cl->length
-	   && e->ts.u.cl->length->expr_type == EXPR_CONSTANT
 	   && e->ts.u.cl->length->ts.type == BT_INTEGER)
     {
-      /* A run-time length may be negative and is left to
-	 gfc_conv_intrinsic_len, which treats it as zero.  */
       gfc_typespec ts;
       gfc_clear_ts (&ts);
       ts.type = BT_INTEGER;
       ts.kind = k;
       result = gfc_copy_expr (e->ts.u.cl->length);
+      if (result->expr_type != EXPR_CONSTANT)
+	{
+	  /* A run-time length may be negative, which gives zero.  */
+	  gfc_expr *zero = gfc_get_int_expr (result->ts.kind, &result->where,
+					     0);
+	  result = gfc_build_intrinsic_call (gfc_current_ns, GFC_ISYM_MAX,
+					     "max", result->where, 2, result,
+					     zero);
+	  result->ts = zero->ts;
+	}
       gfc_convert_type_warn (result, &ts, 2, 0);
       return result;
     }

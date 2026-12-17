@@ -1168,6 +1168,12 @@ gfc_is_constant_expr (gfc_expr *e)
 
     case EXPR_ARRAY:
     case EXPR_STRUCTURE:
+      if (e->expr_type == EXPR_ARRAY && e->ts.type == BT_CHARACTER
+	  && e->ts.u.cl && e->ts.u.cl->length_from_typespec
+	  && e->ts.u.cl->length
+	  && !gfc_is_constant_expr (e->ts.u.cl->length))
+	return false;
+
       c = gfc_constructor_first (e->value.constructor);
       if ((e->expr_type == EXPR_ARRAY) && c && c->iterator)
         return gfc_constant_ac (e);

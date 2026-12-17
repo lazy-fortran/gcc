@@ -1885,6 +1885,29 @@ gfc_constructor_is_owned_alloc_comp (gfc_constructor_base base,
 }
 
 
+/* Return true if the nested character array constructor E keeps a
+   type-spec length of its own that its elements have not been cut to at
+   compile time.  Such a constructor is built with its own length and then
+   copied, instead of being flattened into the outer one.  */
+
+static bool
+nested_ctor_own_length_p (gfc_expr *e)
+{
+  if (e->ts.type != BT_CHARACTER || !e->ts.u.cl
+      || !e->ts.u.cl->length_from_typespec || !e->ts.u.cl->length)
+    return false;
+  if (e->ts.u.cl->length->expr_type != EXPR_CONSTANT)
+    return true;
+  for (gfc_constructor *c = gfc_constructor_first (e->value.constructor);
+       c; c = gfc_constructor_next (c))
+    if (c->expr->expr_type != EXPR_CONSTANT
+	&& (c->expr->expr_type != EXPR_ARRAY
+	    || nested_ctor_own_length_p (c->expr)))
+      return true;
+  return false;
+}
+
+
 /* Assign the values to the elements of an array constructor.  DYNAMIC
    is true if descriptor DESC only contains enough data for the static
    size calculated by gfc_get_array_constructor_size.  When true, memory
@@ -1963,7 +1986,8 @@ gfc_trans_array_constructor_value (stmtblock_t * pblock,
 
       gfc_start_block (&body);
 
-      if (c->expr->expr_type == EXPR_ARRAY)
+      if (c->expr->expr_type == EXPR_ARRAY
+	  && !nested_ctor_own_length_p (c->expr))
 	{
 	  /* Array constructors can be nested.  */
 	  gfc_trans_array_constructor_value (&body, finalblock, type,

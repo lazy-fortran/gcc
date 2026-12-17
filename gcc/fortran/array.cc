@@ -2050,6 +2050,49 @@ gfc_get_array_element (gfc_expr *array, int element)
 }
 
 
+/* Return true if the character array constructor E has a constant length
+   and consists of constants and such constructors only.  */
+
+static bool
+constant_elements_p (gfc_expr *e)
+{
+  if (!e->ts.u.cl || !e->ts.u.cl->length
+      || e->ts.u.cl->length->expr_type != EXPR_CONSTANT)
+    return false;
+  for (gfc_constructor *c = gfc_constructor_first (e->value.constructor);
+       c; c = gfc_constructor_next (c))
+    if (c->iterator
+	|| (c->expr->expr_type != EXPR_CONSTANT
+	    && (c->expr->expr_type != EXPR_ARRAY
+		|| !constant_elements_p (c->expr))))
+      return false;
+  return true;
+}
+
+
+/* Return true if BASE contains a character array constructor whose own
+   type-spec length its elements have not been cut to.  */
+
+static bool
+nested_own_length_p (gfc_constructor_base base)
+{
+  for (gfc_constructor *c = gfc_constructor_first (base);
+       c; c = gfc_constructor_next (c))
+    {
+      gfc_expr *e = c->expr;
+      if (!e || e->expr_type != EXPR_ARRAY)
+	continue;
+      if (e->ts.type == BT_CHARACTER && e->ts.u.cl
+	  && e->ts.u.cl->length_from_typespec && e->ts.u.cl->length
+	  && !constant_elements_p (e))
+	return true;
+      if (nested_own_length_p (e->value.constructor))
+	return true;
+    }
+  return false;
+}
+
+
 /* Top level subroutine for expanding constructors.  We only expand
    constructor if they are small enough.  */
 
@@ -2061,6 +2104,11 @@ gfc_expand_constructor (gfc_expr *e, bool fatal)
   bool rc;
 
   if (gfc_is_size_zero_array (e))
+    return true;
+
+  /* Flattening would lose the length of a nested constructor that has to
+     cut its elements at run time.  */
+  if (nested_own_length_p (e->value.constructor))
     return true;
 
   /* If we can successfully get an array element at the max array size then
@@ -2471,6 +2519,8 @@ got_charlen:
 			   honor it first (e.g. truncate/pad to its length),
 			   before coercing it to the outer length.  */
 			gfc_resolve_character_array_constructor (p->expr);
+			if (!constant_elements_p (p->expr))
+			  continue;
 		      }
 
 		    p->expr->ts = expr->ts;
