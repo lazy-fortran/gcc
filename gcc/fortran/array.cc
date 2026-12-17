@@ -2070,6 +2070,31 @@ constant_elements_p (gfc_expr *e)
 }
 
 
+/* Return true if BASE contains, inside an implied-do loop when IN_ITER is
+   false, a character array constructor whose own type-spec length its
+   elements have not been cut to.  */
+
+bool
+gfc_iterated_own_length_ctor_p (gfc_constructor_base base, bool in_iter)
+{
+  for (gfc_constructor *c = gfc_constructor_first (base);
+       c; c = gfc_constructor_next (c))
+    {
+      gfc_expr *e = c->expr;
+      bool iter = in_iter || c->iterator;
+      if (!e || e->expr_type != EXPR_ARRAY)
+	continue;
+      if (iter && e->ts.type == BT_CHARACTER && e->ts.u.cl
+	  && e->ts.u.cl->length_from_typespec && e->ts.u.cl->length
+	  && !constant_elements_p (e))
+	return true;
+      if (gfc_iterated_own_length_ctor_p (e->value.constructor, iter))
+	return true;
+    }
+  return false;
+}
+
+
 /* Return true if BASE contains a character array constructor whose own
    type-spec length its elements have not been cut to.  */
 

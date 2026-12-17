@@ -4281,6 +4281,7 @@ bool gfc_expand_constructor (gfc_expr *, bool);
 bool gfc_constant_ac (gfc_expr *);
 bool gfc_expanded_ac (gfc_expr *);
 bool gfc_resolve_character_array_constructor (gfc_expr *);
+bool gfc_iterated_own_length_ctor_p (gfc_constructor_base, bool);
 bool gfc_resolve_array_constructor (gfc_expr *);
 bool gfc_check_constructor_type (gfc_expr *);
 bool gfc_check_iter_variable (gfc_expr *);
